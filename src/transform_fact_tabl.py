@@ -112,11 +112,10 @@ def _build_fact_registro_horas(clean_data: dict[str, pd.DataFrame], dimensions: 
     )
     #########################################################################################################
     #########################################################################################################
-
     # 5. Cálculo de KeyFecha (Formato YYYYMMDD)
-    anio = df["Periodo (Día)"].str[0:4]
-    mes = df["Periodo (Día)"].str[5:7]
-    dia = df["Periodo (Día)"].str[8:10]
+    anio = df["Periodo (Día)"].dt.year
+    mes = df["Periodo (Día)"].dt.month
+    dia = df["Periodo (Día)"].dt.day
     
     df["KeyFecha"] = (
         (pd.to_numeric(anio, errors="coerce").fillna(1900) * 10000)
@@ -124,7 +123,7 @@ def _build_fact_registro_horas(clean_data: dict[str, pd.DataFrame], dimensions: 
         + dia.fillna(1).astype(int)
     ).astype(int)
 
-    df['Fecha'] = pd.to_datetime(anio + '-' + mes + '-' + dia)
+    df['Fecha'] = df["Periodo (Día)"].dt.normalize()
     #########################################################################################################
     #########################################################################################################
     # 6. Agrupamiento y Consolidación
@@ -800,7 +799,7 @@ def _build_fact_file_information(clean_data: dict[str, pd.DataFrame],dimensions:
 def _build_fact_sd(clean_data: dict[str, pd.DataFrame], dimensions: dict[str, pd.DataFrame],) -> pd.DataFrame:
 
     CLAVE = "Mesa de ayuda"
-    COLS_RAW = ["ID", "Tipo", "Fecha de cierre"]
+    COLS_RAW = ["Solicitud", "Tipo", "Fecha de Cierre/Rechazo"]
     COL_MAP = "Equipo"
     SIN_MATCH = "None"
     EQUIPO_EXCLUIDO = "Filtrar"
@@ -812,7 +811,7 @@ def _build_fact_sd(clean_data: dict[str, pd.DataFrame], dimensions: dict[str, pd
     df_raw = clean_data.get("ServiceDesk", pd.DataFrame()).copy()
     df_map = clean_data.get("HomologacionSD", pd.DataFrame()).copy()
 
-        # Estructura incorrecta = error
+    # Estructura incorrecta = error
     faltan_raw = [c for c in COLS_RAW + [CLAVE] if c not in df_raw.columns]
     faltan_map = [c for c in (CLAVE, COL_MAP) if c not in df_map.columns]
     if faltan_raw or faltan_map:
@@ -835,10 +834,11 @@ def _build_fact_sd(clean_data: dict[str, pd.DataFrame], dimensions: dict[str, pd
     n_antes = len(df_raw)
     df_raw = df_raw[df_raw[COL_MAP] != EQUIPO_EXCLUIDO]
     logging.info(f"⚙️ [FactSD] {n_antes - len(df_raw)} registro(s) eliminados.")
-
-    df_raw["Fecha"] = _to_datetimeSD(df_raw["Fecha de cierre"])
+    df_raw["Fecha"] = df_raw["Fecha de Cierre/Rechazo"].dt.normalize()
 
     df_fact = df_raw[COLS_RAW + [COL_MAP] + ["Fecha"]]
+    df_fact = df_fact.rename(columns={"Fecha de Cierre/Rechazo": "Fecha de Cierre"})
+    df_fact = df_fact.rename(columns={"Solicitud": "ID"})
 
     logging.info(
         f"⚙️ [FactSD] Generada con éxito ({len(df_fact)} registros)."

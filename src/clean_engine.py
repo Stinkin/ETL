@@ -119,33 +119,34 @@ def capitalize_fields(input_df:dict[str, pd.DataFrame]) -> dict[str, pd.DataFram
     return input_df
 
 def capitalize_specific_words(input_df: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
-    """Busca y fuerza la misma lista de palabras clave a mayúsculas 
-       en múltiples DataFrames y columnas sin repetir código."""
-    
-    # 1. Definimos la lista única de palabras clave
-    keywords = ["OV", "SAR", "SAP", "BI", "AYSA"]
-    
-    # 2. Configuramos el mapeo: { "DataFrame": ["columna1", "columna2", ...] }
+    """Uppercase a fixed list of keywords in selected columns of several DataFrames.
+
+    Returns a new dict; the original DataFrames are not modified.
+    """
+    keywords = ["OV", "SAR", "SAP", "BI", "AYSA", "CAE"]
     targets = {
         "DimProyecto": ["NombreProyecto"],
         "DimTarea": ["NombreTarea"],
-        "DimRequerimiento": ["NombreRequerimiento"]
+        "DimRequerimiento": ["NombreRequerimiento"],
     }
-    
-    # Compilamos las expresiones regulares una sola vez para mejorar el rendimiento
-    patterns = [(word, re.compile(rf'\b{re.escape(word)}\b', re.IGNORECASE)) for word in keywords]
-    
+
+    # Longest first, deduplicated, whole words only, case-insensitive
+    escaped = sorted({re.escape(w.strip()) for w in keywords if w.strip()}, key=len, reverse=True)
+    pattern = re.compile(rf"\b(?:{'|'.join(escaped)})\b", re.IGNORECASE)
+
+    result = dict(input_df)
+
     for df_key, columns in targets.items():
-        if df_key in input_df:
-            df = input_df[df_key]
-            for col in columns:
-                if col in df.columns:
-                    df[col] = df[col].astype(str)
-                    # Aplicamos cada patrón de nuestra lista única
-                    for word, pattern in patterns:
-                        df[col] = df[col].str.replace(pattern, word.upper(), regex=True)
-                        
-    return input_df
+        if df_key not in result:
+            continue
+
+        df = result[df_key].copy()
+        for col in columns:
+            if col in df.columns and pd.api.types.is_string_dtype(df[col]):
+                df[col] = df[col].str.replace(pattern, lambda m: m.group(0).upper(), regex=True)
+        result[df_key] = df
+
+    return result
 
 def clean_up_columns(input_df: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     cleaned_dfs = {k: v.copy() for k, v in input_df.items()}
