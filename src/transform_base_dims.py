@@ -1,5 +1,6 @@
 import pandas as pd
 import logging
+from src.run_report import report
 
 def standardize_dim_columns(df: pd.DataFrame, dim_name: str) -> pd.DataFrame:
     """Estandariza automáticamente las columnas de cualquier tabla Dim.
@@ -54,8 +55,10 @@ def transform_base_dimensions(clean_data: dict[str, pd.DataFrame]) -> dict[str, 
         if key in clean_data:
             base_dims[key] = clean_data.pop(key)
             logging.info(f"  ↳ [{key}] -> Promovida a base_dims y removida de clean_data ({len(base_dims[key])} filas)")
+            report.ok("Base", key)
         else:
             logging.warning(f"⚠️ No se encontró la dimensión base esperada: '{key}'")
+            report.skip("Base", key, "no está en los datos limpios")
 
     # Estandarización automática de columnas (Key<Entidad> / <Entidad>)
     for key in base_dims:

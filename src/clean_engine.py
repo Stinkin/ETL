@@ -2,6 +2,7 @@ import pandas as pd
 import re
 import logging
 from pandas.api.types import is_object_dtype, is_string_dtype
+from src.run_report import report
 
 
 def clean_registro_horas(df: pd.DataFrame) -> pd.DataFrame:
@@ -29,7 +30,7 @@ def sanitize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     )
 
     # 1. Eliminar filas donde todos los valores sean nulos
-    df_clean.dropna(how='all', inplace=True)
+    df_clean = df_clean.dropna(how='all')
 
     # 2. Erradicar el tipo 'object' inicial
     # Se llenan nulos con cadena vacía ANTES de convertir, para evitar inyectar pd.NA
@@ -61,7 +62,7 @@ def sanitize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
         df_clean[col] = df_clean[col].fillna(0)
 
     # 5. Eliminar duplicados exactos
-    df_clean.drop_duplicates(inplace=True)
+    df_clean = df_clean.drop_duplicates()
     
     return df_clean
 
@@ -79,6 +80,7 @@ def clean_dataframes(raw_data: dict[str, pd.DataFrame]) -> dict[str, pd.DataFram
         if df_raw is None or df_raw.empty:
             logging.warning(f"⚠️ El dataset '{key}' viene vacío en raw_data.")
             cleaned_dims[key] = pd.DataFrame()
+            report.skip("Clean", key, "dataset vacío")
             continue
 
         # 1. Aplicar higiene universal (remueve .0, limpia strings y nulos)
@@ -86,6 +88,7 @@ def clean_dataframes(raw_data: dict[str, pd.DataFrame]) -> dict[str, pd.DataFram
         # 2. Asignar conservando la clave canónica normalizada
         cleaned_dims[key] = df_clean
         logging.info(f"  ↳ [{key}] -> Higienizado y listo en memoria ({len(df_clean)} filas)")
+        report.ok("Clean", key)
 
     if "RegistroHoras" in cleaned_dims:
         cleaned_dims["RegistroHoras"] = clean_registro_horas(cleaned_dims["RegistroHoras"])

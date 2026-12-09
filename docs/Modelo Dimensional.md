@@ -144,6 +144,7 @@ Cantidad de Replanificaciones: cantidad acumulada de replanificaciones del proye
 - Los proyectos mantienen el mismo identificador durante todo su ciclo de vida.
 - Los snapshots representan el estado vigente al momento de la captura.
 - Horas planificadas son las horas totales cargadas en la planificacion asociadas ese proyecto al momento del SnapShot
+- FactSeguimientoProyectoAcumulado conserva por diseño proyectos que ya no están en DimProyecto: los proyectos cerrados, cancelados o consolidados desaparecen del último consolidado. El único archivo que indica lo real es el último; los anteriores sirven para controlar la variación en el tiempo.
 
 #### Preguntas de Negocio
 Cuales son los proyectos atrasados  
@@ -186,8 +187,70 @@ HorasRestantes: Cantidad de horas no comprometidas considerando consumo efectivo
 ¿Qué bolsas están próximas a agotarse?  
 ¿Qué consumo futuro está comprometido?  
 ¿Qué porcentaje de la capacidad ya fue consumida?  
+### Proceso de Control de Archivos de Origen
+
+#### Grano
+Cada fila representa un archivo de origen utilizado por el pipeline en la última ejecución.
+
+#### Tabla de Hechos
+FactFileInformation
+
+#### Dimensiones
+Ninguna. Es una tabla de control sin relaciones con otras tablas del modelo.
+
+#### Hechos
+Ninguno. La tabla solo tiene atributos descriptivos.
+
+#### Diccionario de Hechos
+Alias: nombre lógico de la fuente.  
+Archivo: nombre del archivo.  
+RutaCompleta: ruta donde se leyó el archivo.  
+FechaCreacion y FechaModificacion: fechas del archivo en el momento de la lectura.  
+FechaSnapshot: fecha y hora de ejecución del pipeline. Indica los datos más actualizados según los informes con los que se contaba en esa fecha (se usa como FechaSnapshot de FactSeguimientoProyecto).
+
+#### Reglas de Negocio
+- Existe una fila por archivo de origen utilizado.
+- Solo se registran archivos que existen: una fuente sin archivo no genera fila.
+- Se usa para el control de integridad y se informa en la carátula del informe como referencia del origen de los datos.
+
+#### Preguntas de Negocio
+Con que archivos, y de que fecha, se generaron los datos del informe  
+
+### Proceso de Mesa de Ayuda
+
+#### Grano
+Cada fila representa un pedido a la mesa de ayuda, identificado por su número de SD.
+
+#### Tabla de Hechos
+FactSD
+
+#### Dimensiones
+DimEquipo (por el nombre del equipo, columna Equipo)  
+DimFecha (por la fecha de solución, columna Fecha)  
+
+FactSD solo se relaciona con las tablas de equipo y las temporales; no tiene conexión con otras tablas ni dimensiones. Se relaciona por nombre de equipo y por fecha, no por claves KeyEquipo y KeyFecha como el resto de los hechos.
+
+#### Hechos
+Ninguno. Cada fila es un pedido; los atributos son ID y Tipo.
+
+#### Diccionario de Hechos
+ID: número de SD.  
+Tipo: tipo de pedido (por ejemplo, Incidente, Pedido De Servicio, Pregunta o Pedido De Cambio).  
+Equipo: área de atención del pedido.  
+Fecha: fecha de solución del pedido.
+
+#### Reglas de Negocio
+- Existe un único registro por número de SD.
+- El equipo se obtiene por homologación de la mesa de ayuda; los pedidos cuyo equipo homologado es Filtrar se excluyen (ver Modelo ETL).
+
+#### Preguntas de Negocio
+Cuantos pedidos resolvio cada equipo en un periodo  
+Cuantos incidentes se cerraron en un mes  
+
 ## Dimensiones
 ### Definiciones de Dimensiones
+
+Columna técnica FileDate: doce dimensiones (DimBolsa, DimCiclo, DimDireccion, DimEquipo, DimProyectoEstado, DimProyectoSituacion, DimRecursoOrigen, DimRecursoPerfil, DimRecursoSkill, DimRecursoVinculo, DimRequerimientoCategoria y DimTareaClasificacion) incluyen FileDate, la fecha de modificación del archivo fuente, con fines de trazabilidad. Cambia cada vez que se vuelve a guardar el archivo y no forma parte del análisis.
 #### DimEquipo
 
 Representa tanto al equipo de desarrollo al cual pertenece un recurso como el equipo de desarrollo que lidera un proyecto.

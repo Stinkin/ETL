@@ -3,6 +3,7 @@ import sys
 import pandas as pd
 from pathlib import Path
 import logging
+from src.run_report import report
 
 def load_all_to_parquet(processed_datasets: dict[str, pd.DataFrame], output_dir: str) -> None:
     """
@@ -26,8 +27,10 @@ def load_all_to_parquet(processed_datasets: dict[str, pd.DataFrame], output_dir:
                 engine='pyarrow',
                 compression='snappy'
             )
+            report.ok("Load", table_name)
         except Exception as e:
             logging.error(f"❌ Error guardando {table_name}: {e}")
+            report.fail("Load", table_name, str(e))
 
     logging.info(f"✅ Proceso de carga finalizado. Archivos en '{output_dir}'.")
 

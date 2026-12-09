@@ -2,6 +2,7 @@ import pandas as pd
 import logging
 from datetime import datetime
 from src.logs_manager import _generate_logs, _save_structured_audit_csv
+from src.run_report import report
 
 # =============================================================================
 # FUNCIONES ESPECÍFICAS DE CONSTRUCCIÓN POR DIMENSIÓN
@@ -653,8 +654,9 @@ def _build_dim_tarea(clean_data: dict[str, pd.DataFrame], base_dims: dict[str, p
 
 
         if not df_fase1.empty:
-            existing_tareas = set(df_fase1["NombreTarea"])
-            mask_new = ~df_p2_raw["Tarea"].isin(existing_tareas)
+            existentes = set(zip(df_fase1["NombreTarea"], df_fase1["KeyProyecto"]))
+            mask_new = [par not in existentes
+                        for par in zip(df_p2_raw["Tarea"], df_p2_raw["Cod Proy."])]
             df_p2_new = df_p2_raw[mask_new].copy()
         else:
             df_p2_new = df_p2_raw.copy()
@@ -666,7 +668,7 @@ def _build_dim_tarea(clean_data: dict[str, pd.DataFrame], base_dims: dict[str, p
                 range(start_id, start_id + len(df_p2_new)),
                 index=df_p2_new.index,
             )
-            df_p2_new.rename(columns={"Tarea": "NombreTarea"}, inplace=True)
+            df_p2_new = df_p2_new.rename(columns={"Tarea": "NombreTarea"})
             df_p2_new["KeyTareaClasificacion"] = 0
             df_p2_new["KeyProyecto"] = df_p2_new["Cod Proy."]
 
@@ -677,6 +679,13 @@ def _build_dim_tarea(clean_data: dict[str, pd.DataFrame], base_dims: dict[str, p
                 "KeyTareaClasificacion": df_p2_new["KeyTareaClasificacion"]
             })
             df_fase2 = df_p2_new[["KeyTarea", "NombreTarea", "KeyTareaClasificacion", "KeyProyecto"]].copy()
+
+            # Tareas no catalogadas: se agregan sin clasificar y se informan una por una (el mapeo se actualiza a mano)
+            for _, row in fase2_items_tarea.iterrows():
+                pending_items.append(
+                    f"Tarea no catalogada (agregada sin clasificar): '{row['Tarea']}' | Proyecto: '{row['Proyecto']}' ({row['KeyProyecto']})"
+                )
+            logging.error(f"❌ [DimTarea - Fase 2] {len(df_p2_new)} tareas no catalogadas se agregaron sin clasificar.")
 
         logging.info(f"  ↳ [DimTarea - Fase 2] Se incorporaron {len(df_fase2)}/{len(df_planif)} tareas nuevas desde RegistroPlanificacion.")
 
@@ -724,8 +733,10 @@ def transform_conformed_dimensions(clean_data: dict[str, pd.DataFrame], base_dim
             conformed_dims[dim_name] = df_built
             base_acum_dims[dim_name] = df_built
             logging.info(f"  ↳ [{dim_name}] -> Dimensión conformada construida ({len(df_built)} filas)")
+            report.ok("Conformed", dim_name)
         else:
             logging.warning(f"⚠️ No se pudo generar la dimensión conformada: '{dim_name}'")
+            report.skip("Conformed", dim_name, "resultado vacío (falta un origen)")
 
     logging.info(f"✅ DIMENSIONES CONFORMADAS finalizadas. Dimensiones conformadas listas: {len(conformed_dims)}")
 

@@ -1,7 +1,9 @@
 import logging
 import pandas as pd
 from datetime import date
+from functools import partial
 from src.logs_manager import _generate_logs, _save_structured_audit_csv
+from src.run_report import report
 
 def _to_datetime_text(series: pd.Series) -> pd.Series:
     clean_dates = (
@@ -266,23 +268,33 @@ def _build_fact_asignacion_recursos(clean_data: dict[str, pd.DataFrame], dimensi
     # 5. Normalización de Recurso
     df["TempRecurso"] = df["Responsable"]
 
-    # 6. Mapeo KeyTarea contra DimTarea
-    tarea_map = dict(
-        zip(
-            dim_tarea.get("NombreTarea", pd.Series()),
-            dim_tarea.get("KeyTarea", pd.Series()),
-        )
-    )
-    df["KeyTarea"] = df["Tarea"].map(tarea_map).fillna(0).astype(int)
-
-    # 7. Mapeo KeyProyecto contra DimProyecto (Origen compartido)
+    # 6. Mapeo KeyProyecto contra DimProyecto (Origen compartido)
     proy_map = dict(
         zip(
             dim_proyecto.get("NombreProyecto", pd.Series()),
             dim_proyecto.get("KeyProyecto", pd.Series()),
         )
     )
-    df["KeyProyecto"] = df["Proyecto"].map(proy_map).fillna(0).astype(str)
+    df["KeyProyecto"] = df["Proyecto"].map(proy_map).fillna("0").astype(str)
+
+    # 7. Mapeo KeyTarea: la tarea se identifica por NombreTarea + KeyProyecto
+    tarea_map = dict(
+        zip(
+            zip(
+                dim_tarea.get("NombreTarea", pd.Series()),
+                dim_tarea.get("KeyProyecto", pd.Series()).astype(str),
+            ),
+            dim_tarea.get("KeyTarea", pd.Series()),
+        )
+    )
+    df["KeyTarea"] = [tarea_map.get(par, 0) for par in zip(df["Tarea"], df["KeyProyecto"])]
+    df["KeyTarea"] = df["KeyTarea"].astype(int)
+
+    # Tareas y proyectos sin resolver: error de integridad que se informa (las filas se cargan igualmente con clave 0)
+    for _, r in df[df["KeyTarea"] == 0][["Tarea", "Proyecto"]].drop_duplicates().iterrows():
+        pending_items.append(f"Error de integridad. Tarea no catalogada: '{r['Tarea']}' | Proyecto: '{r['Proyecto'] or '(vacío)'}'")
+    for p in df[df["KeyProyecto"] == "0"]["Proyecto"].drop_duplicates():
+        pending_items.append(f"Error de integridad. Proyecto no encontrado en DimProyecto: '{p or '(vacío)'}'")
 
     # 8. Consolidación al Grano
     df_grouped = (
@@ -356,7 +368,7 @@ def _build_fact_asignacion_recursos(clean_data: dict[str, pd.DataFrame], dimensi
     )
     return df_fact
 
-def _build_fact_bolsa_de_horas(clean_data: dict[str, pd.DataFrame], dimensions: dict[str, pd.DataFrame]) -> pd.DataFrame:
+def _build_fact_bolsa_de_horas(clean_data: dict[str, pd.DataFrame], dimensions: dict[str, pd.DataFrame], year: int | None = None) -> pd.DataFrame:
     """Construcción de FactBolsaDeHoras acotada al año en curso (2026):
 
     - Lectura segura con .get() preservando trazabilidad.
@@ -427,7 +439,7 @@ def _build_fact_bolsa_de_horas(clean_data: dict[str, pd.DataFrame], dimensions: 
     ).fillna(0.0)
 
     # 5. Procesamiento de FactRegistroHoras (Consumidas)
-    ANIO_ACTUAL = date.today().year
+    ANIO_ACTUAL = year or date.today().year
 
     consumidas_agg = pd.DataFrame({
         "KeyBolsa": pd.Series(dtype="int"),
@@ -834,12 +846,13 @@ def _build_fact_sd(clean_data: dict[str, pd.DataFrame], dimensions: dict[str, pd
     n_antes = len(df_raw)
     df_raw = df_raw[df_raw[COL_MAP] != EQUIPO_EXCLUIDO]
     logging.info(f"⚙️ [FactSD] {n_antes - len(df_raw)} registro(s) eliminados.")
+
     df_raw["Fecha"] = df_raw["Fecha de Cierre/Rechazo"].dt.normalize()
 
     df_fact = df_raw[COLS_RAW + [COL_MAP] + ["Fecha"]]
+
     df_fact = df_fact.rename(columns={"Fecha de Cierre/Rechazo": "Fecha de Cierre"})
     df_fact = df_fact.rename(columns={"Solicitud": "ID"})
-
     logging.info(
         f"⚙️ [FactSD] Generada con éxito ({len(df_fact)} registros)."
     )
@@ -1071,19 +1084,23 @@ FACT_BUILDERS = {
 # FUNCIÓN MAESTRA ORQUESTADORA DE LA FASE 2
 # =============================================================================
 
-def transform_fact_tables(clean_data: dict[str, pd.DataFrame], base_dims: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+def transform_fact_tables(clean_data: dict[str, pd.DataFrame], base_dims: dict[str, pd.DataFrame], year: int | None = None) -> dict[str, pd.DataFrame]:
     logging.info("--- INICIANDO TRANSFORMACIÓN DE FACT TABLES ---")
     fact_dims = {}
     base_acum_dims = {k: v.copy() for k, v in base_dims.items()}
     for dim_name, builder_func in FACT_BUILDERS.items():
+        if dim_name == "FactBolsaDeHoras":
+            builder_func = partial(builder_func, year=year)
         df_built = builder_func(clean_data, base_acum_dims)
-        
+
         if df_built is not None and not df_built.empty:
             fact_dims[dim_name] = df_built
             base_acum_dims[dim_name] = df_built
             logging.info(f"  ↳ [{dim_name}] -> Fact Table construida ({len(df_built)} filas)")
+            report.ok("Facts", dim_name)
         else:
             logging.warning(f"⚠️ No se pudo generar la Fact Table : '{dim_name}'")
+            report.skip("Facts", dim_name, "resultado vacío (falta un origen)")
 
     logging.info(f"✅ FACT TABLES finalizadas. Fact Tables listas: {len(fact_dims)}")
 

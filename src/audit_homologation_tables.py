@@ -164,3 +164,35 @@ def audit_homologation_tables(clean_data: dict[str, pd.DataFrame], data_mart: di
         tests += 1
 
     logging.info(f"✅ HOMOLOGACIONES finalizadas. Verificaciones realizadas: {checks_done}/{tests}")
+
+
+# Claves sin dimensión esperables por diseño: (tabla, columna) -> motivo
+SIN_DIMENSION_ESPERADO = {
+    ("FactSeguimientoProyectoAcumulado", "KeyProyecto"):
+        "proyectos cerrados, cancelados o consolidados que ya no están en el último consolidado",
+    ("DimRequerimiento", "KeyProyecto"):
+        "requerimientos descubiertos en el Kairos: su KeyProyecto es el SDREQ, que puede no ser un proyecto",
+    ("FactAsignacionRecursos", "KeyTarea"):
+        "ya se informa como error en FactAsignacionRecursos_Error.txt",
+}
+
+
+def check_referential_integrity(tables: dict[str, pd.DataFrame]) -> None:
+    """
+    Control previo a la carga: cada columna Key<Entidad> debe existir en su dimensión Dim<Entidad>.
+    Los casos esperables (SIN_DIMENSION_ESPERADO) se informan como dato; cualquier otro, como error.
+    No detiene la corrida.
+    """
+    primary = {f"Key{n[3:]}": set(d[f"Key{n[3:]}"].astype(str))
+               for n, d in tables.items() if n.startswith("Dim") and f"Key{n[3:]}" in d.columns}
+    for name, df in tables.items():
+        for col in (c for c in df.columns if c.startswith("Key") and name != "Dim" + c[3:]):
+            if col in primary:
+                missing = set(df[col].astype(str)) - primary[col]
+                if not missing:
+                    continue
+                msg = f"[{name}.{col}] {len(missing)} valores sin dimensión (ej. {sorted(missing)[:3]})"
+                if (name, col) in SIN_DIMENSION_ESPERADO:
+                    logging.info(f"{msg}. Esperado: {SIN_DIMENSION_ESPERADO[(name, col)]}")
+                else:
+                    logging.error(f"❌ Error de integridad. {msg}")

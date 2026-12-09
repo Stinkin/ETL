@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-# Los tests no leen archivos de MS Project: si win32com no está instalado, se simula
-# solo para que `import src.extract_from_sources` no falle.
+# Los tests no leen archivos de MS Project. El import de win32com ya es perezoso (solo dentro de
+# read_proyect); este stub queda por compatibilidad con versiones anteriores del módulo.
 if importlib.util.find_spec("win32com") is None:
     fake = types.ModuleType("win32com")
     fake.client = types.ModuleType("win32com.client")
@@ -27,12 +27,14 @@ class Base(unittest.TestCase):
 
     def setUp(self):
         warnings.filterwarnings("ignore", message=".*select_dtypes.*")
+        from src.run_report import report
+        report.reset()
 
 
 class InTempDir(Base):
     """Ejecuta cada test dentro de una carpeta temporal.
 
-    Varias funciones del pipeline escriben en `Data/` (auditoría) usando rutas relativas;
+    Varias funciones del pipeline escriben en la carpeta de auditoría (`logs/`) usando rutas relativas;
     así los tests nunca tocan la carpeta real del proyecto.
     """
 
@@ -41,7 +43,7 @@ class InTempDir(Base):
         self._old_cwd = os.getcwd()
         self.tmp = Path(tempfile.mkdtemp())
         os.chdir(self.tmp)
-        os.makedirs("Data", exist_ok=True)
+        os.makedirs("logs", exist_ok=True)
 
     def tearDown(self):
         os.chdir(self._old_cwd)

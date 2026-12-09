@@ -43,16 +43,16 @@ class TestMayusculas(_setup.Base):
         self.assertEqual(out["DimProyecto"].loc[0, "Otra"], "xy")
 
     def test_siglas_en_mayuscula_solo_como_palabra_completa(self):
-        data = {"DimProyecto": pd.DataFrame({"Nombre Proyecto": ["Migracion Sap y Bi", "Obsap Ovalo Aysa"]})}
+        data = {"DimProyecto": pd.DataFrame({"NombreProyecto": ["Migracion Sap y Bi", "Obsap Ovalo Aysa"]})}
         out = capitalize_specific_words(data)
-        self.assertEqual(list(out["DimProyecto"]["Nombre Proyecto"]),
+        self.assertEqual(list(out["DimProyecto"]["NombreProyecto"]),
                          ["Migracion SAP y BI", "Obsap Ovalo AYSA"])
 
     def test_clean_up_columns_aplica_ambas_y_no_toca_el_original(self):
-        data = {"DimProyecto": pd.DataFrame({"Cod Proy.": ["ab-1"], "Nombre Proyecto": ["Cierre sap"]})}
+        data = {"DimProyecto": pd.DataFrame({"Cod Proy.": ["ab-1"], "NombreProyecto": ["Cierre sap"]})}
         out = clean_up_columns(data)
         self.assertEqual(out["DimProyecto"].loc[0, "Cod Proy."], "AB-1")
-        self.assertEqual(out["DimProyecto"].loc[0, "Nombre Proyecto"], "Cierre SAP")
+        self.assertEqual(out["DimProyecto"].loc[0, "NombreProyecto"], "Cierre SAP")
         self.assertEqual(data["DimProyecto"].loc[0, "Cod Proy."], "ab-1")    # el original queda igual
 
 

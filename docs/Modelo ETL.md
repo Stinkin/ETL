@@ -11,7 +11,7 @@ Salvo que la transformación o regla específica indique algo diferente, si algu
 - Registrar el error.
 - Informar el registro afectado.
 - Procesar proximo registro.
-Implementación actual: los errores y desvíos se registran en la carpeta `Data` (`<Modulo>_Error.txt` o `<Modulo>_OK.txt` y, cuando corresponde, `<Modulo>_Faltantes.csv`). Las claves externas no resueltas se reemplazan por 0 en lugar de rechazar el registro, salvo que la tabla indique otra cosa.
+Implementación actual: los errores y desvíos se registran en la carpeta de auditoría, `LOGS_DIR` de `main.cfg` (por defecto `logs`), en los archivos (`<Modulo>_Error.txt` o `<Modulo>_OK.txt` y, cuando corresponde, `<Modulo>_Faltantes.csv`). Las claves externas no resueltas se reemplazan por 0 en lugar de rechazar el registro, salvo que la tabla indique otra cosa. Un archivo fuente que no existe es una advertencia y la corrida continúa; un archivo que existe pero no se puede leer corta la corrida para que se corrija, igual que cualquier error no programado dentro de un bloque.
 ### Precondiciones
 Para cada archivo requerido:
 - El archivo debe encontrarse disponible.
@@ -444,7 +444,7 @@ Cada registro valido de Maestro de Recursos genera exactamente un registro en Di
 Se proyectan las columnas KeyRecurso, NombreRecurso, Activo, KeyRecursoPerfil, KeyRecursoSkill, KeyEquipo, KeyRecursoVinculo y KeyRecursoOrigen del Maestro de Recursos.
 #### Controles
 **Manejo de errores**
-Los desvíos se registran en Data/DimRecurso_Error.txt (Data/DimRecurso_OK.txt si no hay desvíos).
+Los desvíos se registran en logs/DimRecurso_Error.txt (logs/DimRecurso_OK.txt si no hay desvíos).
 ### DimFecha
 #### Definicion
 **Objetivo**
@@ -522,7 +522,7 @@ Se agrega el registro KeyProyecto = "0", Cod Proy. = "0", NombreProyecto = "Sin 
 **Manejo de errores**
 Si falla KeyProyecto o NombreProyecto, Aplican Reglas Generales.
 Si falla en otro campo, se reemplaza por 0 la key fallida.
-Los proyectos con claves no resueltas se registran en Data/DimProyecto_Error.txt.
+Los proyectos con claves no resueltas se registran en logs/DimProyecto_Error.txt.
 ### DimTarea
 #### Definicion
 **Objetivo**
@@ -562,19 +562,19 @@ Se valida el valor de la columna "KeyProyecto" contra DimProyecto y se almacena 
 Se garantiza la unicidad de NombreTarea + KeyProyecto: ante duplicados se conserva el registro con datos válidos (los valores 0 de respaldo quedan en último lugar) y se registra el conflicto.
 
 Segunda fase: (nuevas tareas sin catalogar)
-Las tareas detectadas automáticamente se incorporan con valores por defecto hasta ser clasificadas en el catálogo MapeoTareas mediante el proceso manual correspondiente.
+Las tareas detectadas automáticamente se incorporan con valores por defecto hasta ser clasificadas en el catálogo MapeoTareas mediante el proceso manual correspondiente. El mantenimiento del catálogo es manual: cada tarea incorporada se informa como error, una por una, para que se actualice MapeoTareas.
 Sobre RegistroPlanificacion:
 Se eliminan todas las columnas salvo "Tarea", "Cod Proy." y "Proyecto"
 Se eliminan los registros duplicados, conservando un único registro por Tarea, Cod Proy. y Proyecto.
 Solo se consideran los registros cuyo "Cod Proy." exista en DimProyecto.
-Se busca el valor de la columna "Tarea" en NombreTarea de las tareas de la primera fase:
-- Si la Tarea ya existe en MapeoTareas, se considera previamente gobernada y no genera modificaciones en DimTarea.
+Se busca el par ("Tarea", "Cod Proy.") en el par (NombreTarea, KeyProyecto) de las tareas de la primera fase:
+- Si el par ya existe en MapeoTareas, se considera previamente gobernado y no genera modificaciones en DimTarea. Una misma tarea puede existir en varios proyectos: que el nombre exista bajo otro proyecto no alcanza.
 - Si no existe, se agrega un nuevo registro almacenando los valores en los campos:
     Se asigna el siguiente KeyTarea disponible (máximo KeyTarea + 1), garantizando unicidad dentro de la dimensión.
     NombreTarea con el valor de la columna "Tarea"
     KeyProyecto con el valor de la columna "Cod Proy."
     KeyTareaClasificacion = 0
-Las tareas nuevas se exportan a Data/DimTarea_Faltantes.csv para su clasificación manual.
+Las tareas nuevas se exportan a logs/DimTarea_Faltantes.csv para su clasificación manual y se informan una por una como error en logs/DimTarea_Error.txt ("Tarea no catalogada (agregada sin clasificar)").
 #### Controles
 **Registro Default**
 No posee Registro Default propio. Ante errores de resolución de claves externas se utiliza el Registro Default de la dimensión correspondiente.
@@ -584,7 +584,7 @@ Si falla KeyTarea o NombreTarea, Aplican Reglas Generales.
 Si falla en otro campo, se reemplaza por 0 la key fallida.
 RegistroPlanificacion:
 Aplican Reglas Generales.
-Los desvíos se registran en Data/DimTarea_Error.txt (Data/DimTarea_OK.txt si no hay desvíos).
+Los desvíos se registran en logs/DimTarea_Error.txt (logs/DimTarea_OK.txt si no hay desvíos).
 ### DimRequerimiento
 #### Definicion
 **Objetivo**
@@ -624,16 +624,16 @@ Se almacena "0" en KeyProyecto si Categoria ≠ Proyecto
 Segunda fase: (nuevos requerimientos sin catalogar)
 Los requerimientos detectados automáticamente se incorporan con valores por defecto hasta ser clasificados en el catálogo MapeoRequerimientos mediante el proceso manual correspondiente.
 Sobre RegistroHoras:
-Se eliminan todas las columnas salvo "Requerimiento" y "Sdreq"
-Se eliminan los registros duplicados, conservando un único registro por Requerimiento y Sdreq.
+Se eliminan todas las columnas salvo "Requerimiento" y "SDREQ"
+Se eliminan los registros duplicados, conservando un único registro por Requerimiento y SDREQ.
 Se busca el valor de "Requerimiento" en el campo NombreRequerimiento de los requerimientos de la primera fase:
 - Si ya existe en MapeoRequerimientos, se considera previamente gobernado y no genera modificaciones en DimRequerimiento.
 - Si no existe, se agrega un nuevo registro almacenando los valores en los campos:
     Se asigna el siguiente KeyRequerimiento disponible (máximo KeyRequerimiento + 1), garantizando unicidad dentro de la dimensión.
     NombreRequerimiento con el valor de la columna "Requerimiento"
     KeyRequerimientoCategoria = 0
-    KeyProyecto con el valor de la columna "Sdreq"
-Los requerimientos nuevos se exportan a Data/DimRequerimiento_Faltantes.csv para su clasificación manual.
+    KeyProyecto con el valor de la columna "SDREQ"
+Los requerimientos nuevos se exportan a logs/DimRequerimiento_Faltantes.csv para su clasificación manual.
 #### Controles
 **Registro Default**
 No posee Registro Default propio. Ante errores de resolución de claves externas se utiliza el Registro Default de la dimensión correspondiente.
@@ -643,7 +643,7 @@ Si falla KeyRequerimiento o NombreRequerimiento, Aplican Reglas Generales.
 Si falla en otro campo, se reemplaza por 0 la key fallida.
 RegistroHoras:
 Aplican Reglas Generales.
-Los desvíos se registran en Data/DimRequerimiento_Error.txt (Data/DimRequerimiento_OK.txt si no hay desvíos).
+Los desvíos se registran en logs/DimRequerimiento_Error.txt (logs/DimRequerimiento_OK.txt si no hay desvíos).
 ## Origenes de datos - Tablas de Hechos
 ### FactSeguimientoProyecto
 #### Definicion
@@ -736,15 +736,16 @@ Aplican Reglas Generales.
 Cada combinación única de TempRecurso, TempEquipo, TempRequerimiento y KeyFecha genera exactamente un registro en FactRegistroHoras, luego de consolidar las horas correspondientes.
 #### Transformaciones.
 Se lee el valor de "Requerimiento" y se obtiene TempRequerimiento.
-Se lee la columna "Apeynom" y se obtiene TempRecurso.
+Se lee la columna "Nombre y Apellido" y se obtiene TempRecurso.
 Se busca la columna "Equipo" en HomologacionEquipo (EquipoOrigen) y se obtiene TempEquipo (EquipoHomologado)
-Se transforma la columna "Periodo" (formato AAAA-MM-DD) a formato YYYYMMDD y se almacena en KeyFecha. No se ajusta al primer día de la semana. La fecha calendario se conserva en el campo Fecha.
-Se consolida la información agrupando por TempRecurso, TempEquipo, TempRequerimiento y KeyFecha, sumando las horas (columna "Horas") de todos los registros pertenecientes al mismo grupo en HorasConsumidas.
+Se transforma la columna "Periodo (Día)" (fecha) a formato YYYYMMDD y se almacena en KeyFecha. No se ajusta al primer día de la semana. La fecha calendario se conserva en el campo Fecha.
+Se consolida la información agrupando por TempRecurso, TempEquipo, TempRequerimiento y KeyFecha, sumando las horas (columna "Horas Cargadas") de todos los registros pertenecientes al mismo grupo en HorasConsumidas.
 Se busca TempRecurso y TempEquipo en HomologacionRecurso (NombreRecurso y EquipoHomologado) y se almacena KeyRecurso. Si no se encuentra se almacena 0.
 Se busca TempRequerimiento en el campo NombreRequerimiento de DimRequerimiento y se almacena el resultado en KeyRequerimiento. Si no se encuentra se almacena 0.
 #### Controles
 **Manejo de errores**
-Los registros sin homologación de Recurso o Equipo se cargan con Key 0 y se informan en Data/FactRegistroHoras_Error.txt, Data/FactRegistroHoras_HomologacionEquipos_Faltantes.csv y Data/FactRegistroHoras_HomologacionRecurso_Faltantes.csv.
+Los registros sin homologación de Recurso o Equipo se cargan con Key 0 y se informan en logs/FactRegistroHoras_Error.txt, logs/FactRegistroHoras_HomologacionEquipos_Faltantes.csv y logs/FactRegistroHoras_HomologacionRecurso_Faltantes.csv.
+El archivo Reporte Kairos debe respetar su formato: encabezado en la primera fila; columnas "Periodo (Día)" (leída como fecha), "Nombre y Apellido", "Requerimiento", "SDREQ" y "Horas Cargadas"; sin filas de totales (si el último renglón contiene "TOTAL HORAS" se descarta). Si falta una columna o "Periodo (Día)" no se lee como fecha, la corrida se corta con un mensaje que lo indica.
 **Precondiciones**
 Aplican Reglas Generales.
 ### FactAsignacionRecursos
@@ -774,8 +775,8 @@ Aplican Reglas Generales.
 #### Proceso de carga.
 Cada combinación única de TempRecurso, TempEquipo, KeyTarea, KeyProyecto y KeyFecha genera exactamente un registro en FactAsignacionRecursos
 #### Transformaciones.
-Se busca la columna "Tarea" en el campo NombreTarea de DimTarea y se almacena KeyTarea. Si no se encuentra se almacena 0.
 Se busca la columna "Proyecto" en el campo NombreProyecto de DimProyecto y se almacena en KeyProyecto. Si no se encuentra se almacena "0".
+Se busca el par (columna "Tarea", KeyProyecto) en el par (NombreTarea, KeyProyecto) de DimTarea y se almacena KeyTarea: una misma tarea existe una vez por proyecto, por lo que el nombre solo no la identifica. Si no se encuentra se almacena 0 (ver Manejo de errores).
 Se lee la columna "Responsable" y se obtiene TempRecurso.
 Se busca la columna "Equipo" en HomologacionEquipo y se obtiene TempEquipo. Si no se encuentra se asigna "sin_homologar".
 
@@ -786,7 +787,8 @@ Se busca TempRecurso y TempEquipo en HomologacionRecurso (NombreRecurso y Equipo
 Se toma TempMinutosTotales se divide por 60 y se almacena como numero con dos decimales en el campo "HorasAsignadas" 
 #### Controles
 **Manejo de errores**
-Los registros sin homologación de Recurso se cargan con KeyRecurso 0 y se informan en Data/FactAsignacionRecursos_Error.txt y Data/FactAsignacionRecursos_Recurso_Faltantes.csv.
+Los registros sin homologación de Recurso se cargan con KeyRecurso 0 y se informan en logs/FactAsignacionRecursos_Error.txt y logs/FactAsignacionRecursos_Recurso_Faltantes.csv.
+Las tareas y los proyectos que no se resuelven en DimTarea o DimProyecto son errores de integridad: las filas se cargan igualmente con clave 0 y se informan una por una en logs/FactAsignacionRecursos_Error.txt, para corregirlos en el origen (catálogo de tareas, consolidado de proyectos o planificación).
 **Precondiciones**
 Aplican Reglas Generales.
 ### FactBolsaDeHoras
@@ -828,13 +830,13 @@ Se obtiene el valor de la columna "Año" en formato YYYY y se almacena directame
 Se obtiene el valor numérico de la columna "Horas" y se almacena en HorasAsignadas.
 
 Se obtiene el valor de KeyProyecto vinculando FactRegistroHoras con DimRequerimiento. Solo se consideran los requerimientos de categoría Proyecto (KeyRequerimientoCategoria = 1).
-Se obtiene el valor de TempTareaAño a partir del año de KeyFecha de FactRegistroHoras. Solo se consideran los registros del año en curso (el año de la fecha de ejecución).
+Se obtiene el valor de TempTareaAño a partir del año de KeyFecha de FactRegistroHoras. Solo se consideran los registros del año en curso (el año de la fecha de ejecución, o el indicado con el parámetro -y/--year).
 Se consolida FactRegistroHoras agrupando por KeyProyecto y TempTareaAño, sumando las TempHorasProyectoAño.
 Se obtiene KeyDireccion de cada proyecto desde DimProyecto.  
 Se busca KeyDireccion en MapeoDireccionBolsa para obtener KeyBolsa. 
 Se consolidan TempHorasProyectoAño agrupando por KeyBolsa y TempTareaAño, haciendo coincidir este último con el AnioBolsa, y se almacena el resultado+0 en el campo HorasConsumidas
 
-Se obtiene el valor de TempPlanificacionAño a partir del año de KeyFecha de FactAsignacionRecursos. Solo se consideran los registros del año en curso (el año de la fecha de ejecución).
+Se obtiene el valor de TempPlanificacionAño a partir del año de KeyFecha de FactAsignacionRecursos. Solo se consideran los registros del año en curso (el año de la fecha de ejecución, o el indicado con el parámetro -y/--year).
 Se consolida FactAsignacionRecursos agrupando por KeyProyecto y TempPlanificacionAño, obteniendo TempHorasProgramadasProyecto.
 Se obtiene KeyDireccion de cada proyecto desde DimProyecto.
 Se busca KeyDireccion en MapeoDireccionBolsa y se obtiene KeyBolsa.
@@ -846,7 +848,7 @@ Se almacena en HorasRestantes el resultado de 0+HorasAsignadas − HorasConsumid
 #### Controles
 **Manejo de errores**
 Aplican Reglas Generales.
-Las direcciones de proyectos sin bolsa mapeada no se consolidan en ninguna bolsa (KeyBolsa 0) y se informan en Data/FactBolsaDeHoras_Error.txt y Data/FactBolsaDeHoras_DireccionBolsa_Faltantes.csv.
+Las direcciones de proyectos sin bolsa mapeada no se consolidan en ninguna bolsa (KeyBolsa 0) y se informan en logs/FactBolsaDeHoras_Error.txt y logs/FactBolsaDeHoras_DireccionBolsa_Faltantes.csv.
 **Precondiciones**
 Aplican Reglas Generales.
 Carga exitosa de FactRegistroHoras y FactAsignacionRecursos de los periodos a evaluar.
@@ -886,7 +888,7 @@ Se transforma la columna "% Asignacion" a un numero entre 0 y 100 (los valores f
 Se almacena la columna "Costo Hora" como numero con dos decimales en CostoPorHora
 #### Controles
 **Manejo de errores**
-Los recursos y equipos sin homologación se informan en Data/FactSeguimientoRecurso_Error.txt, Data/FactSeguimientoRecurso_Recurso_Faltantes.csv, Data/FactSeguimientoRecurso_Equipo_Faltantes.csv y Data/FactSeguimientoRecurso_ROTO_Faltantes.csv (registros descartados).
+Los recursos y equipos sin homologación se informan en logs/FactSeguimientoRecurso_Error.txt, logs/FactSeguimientoRecurso_Recurso_Faltantes.csv, logs/FactSeguimientoRecurso_Equipo_Faltantes.csv y logs/FactSeguimientoRecurso_ROTO_Faltantes.csv (registros descartados).
 **Precondiciones**
 Aplican Reglas Generales.
 
@@ -894,6 +896,7 @@ Aplican Reglas Generales.
 #### Definicion
 Registra la información de los archivos fuente leídos en la extracción (tabla FactFileInfo). Se convierten a fecha y hora los campos FechaCreacion, FechaModificacion y FechaSnapshot (formato AAAA-MM-DD HH:MM:SS); los valores que no cumplen el formato quedan vacíos. El resto de las columnas se conserva sin cambios.
 Esta tabla es también la fuente de FechaSnapshot para FactSeguimientoProyecto.
+FechaSnapshot es la fecha y hora de ejecución del pipeline, a propósito: indica los datos más actualizados según los informes con los que se contaba en esa fecha. Por eso la situación de los proyectos (Demorado, Adelantado, En Fecha), que se calcula contra esa fecha, puede cambiar si se reprocesan los mismos archivos otro día.
 #### Controles
 **Manejo de errores**
 Aplican Reglas Generales.

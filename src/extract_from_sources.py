@@ -2,10 +2,10 @@ import os
 import logging
 import pandas as pd
 import warnings
-import win32com.client
 
 from datetime import datetime
 from pathlib import Path
+from src.run_report import report
 
 ALIAS_TABLAS = {
     "horas_reporte_hs_semanal_-_planning_(": "RegistroHoras",
@@ -52,7 +52,9 @@ def read_proyect(mpp_file_path):
     relative_path = Path(mpp_file_path)
     full_path = os.path.abspath(relative_path)
 
-    print("Launching MS Project background application...")
+    import win32com.client   # solo se necesita para leer archivos .mpp (requiere Windows y MS Project)
+
+    logging.info("Launching MS Project background application...")
     pj_app = win32com.client.Dispatch("MSProject.Application")
     
     # Performance boost: Disable UI rendering and alert popups
@@ -117,7 +119,7 @@ def read_proyect(mpp_file_path):
 
             return result
 
-        print("Processing resources and time-phased assignments...")
+        logging.info("Processing resources and time-phased assignments...")
         total_resources = pj.Resources.Count
         resource_counter = 0
 
@@ -138,7 +140,7 @@ def read_proyect(mpp_file_path):
             except Exception:
                 continue
 
-            print(f"[{resource_counter}/{total_resources}] Processing resource: {r_name[:30]:<30}", end="\r", flush=True)
+            logging.debug(f"[{resource_counter}/{total_resources}] Processing resource: {r_name[:30]}")
 
             for A in assignments:
                 try:
@@ -181,11 +183,11 @@ def read_proyect(mpp_file_path):
                 except Exception:
                     continue
 
-        print("\n")
+        logging.info("Resource processing finished.")
 
     finally:
         # Always restore application state and close cleanly
-        print("Closing MS Project application...")
+        logging.info("Closing MS Project application...")
         try:
             pj_app.ScreenUpdating = True
             pj_app.DisplayAlerts = True
@@ -195,7 +197,7 @@ def read_proyect(mpp_file_path):
             pass
 
     df = pd.DataFrame(extracted_data)
-    print(f"Export finished successfully. Extracted {len(df)} rows.")
+    logging.info(f"Export finished successfully. Extracted {len(df)} rows.")
     return df
 
 def adjust_registro_horas(df_raw: pd.DataFrame) -> pd.DataFrame:
@@ -221,6 +223,14 @@ def adjust_registro_horas(df_raw: pd.DataFrame) -> pd.DataFrame:
         else:
             logging.info("ℹ️ [Adjust] No se encontró la línea de totales; se conservan todas las filas.")
 
+    # 1b. Contrato de la fuente: columnas que usa el pipeline y fecha real en 'Periodo (Día)'
+    requeridas = ["Periodo (Día)", "Nombre y Apellido", "Requerimiento", "SDREQ", "Horas Cargadas"]
+    faltan = [c for c in requeridas if c not in df.columns]
+    if faltan:
+        raise ValueError(f"RegistroHoras no respeta el formato esperado; faltan las columnas: {faltan}")
+    if not pd.api.types.is_datetime64_any_dtype(df["Periodo (Día)"]):
+        raise ValueError("RegistroHoras: 'Periodo (Día)' no se leyó como fecha")
+
     # 2. Reiniciar índice y asignar ID secuencial
     df = df.reset_index(drop=True)
     df.insert(0, "ID", range(1, len(df) + 1))
@@ -234,7 +244,7 @@ def read_single_file(file_path: str, dataset_key: str) -> dict[str, pd.DataFrame
     key_name= str(ALIAS_TABLAS.get(dataset_key, dataset_key))
     
     if not os.path.exists(file_path):
-        logging.warning(f"⚠️ Archivo no encontrado: '{file_path}' (). Omitiendo...")
+        logging.warning(f"⚠️ Archivo no encontrado: '{file_path}'. Omitiendo...")
         return df
     try:
         if file_path.endswith(".csv"):
@@ -264,6 +274,8 @@ def read_single_file(file_path: str, dataset_key: str) -> dict[str, pd.DataFrame
             logging.warning(f"Formato no soportado para '{file_path}'. Se omite.")
     except Exception as e:
         logging.error(f"❌ Error al leer {file_path}: {e}")
+        # Un archivo que existe pero no se puede leer corta la corrida para que se corrija
+        raise RuntimeError(f"No se pudo leer el archivo '{file_path}': {e}") from e
     return df
 
 def read_all_files(dataset_key: str, file_list: list[str]) -> dict[str, list[pd.DataFrame]]:
@@ -281,7 +293,12 @@ def read_all_files(dataset_key: str, file_list: list[str]) -> dict[str, list[pd.
 
     for file_path in file_list:
         file_date = datetime.fromtimestamp(os.path.getmtime(file_path)).strftime("%Y-%m-%d %H:%M:%S")
-        for key_name, df in read_single_file(file_path, dataset_key).items():
+        tablas = read_single_file(file_path, dataset_key)
+        if tablas:
+            report.ok("Extract", os.path.basename(file_path))
+        else:
+            report.skip("Extract", os.path.basename(file_path), "no se extrajo ninguna tabla")
+        for key_name, df in tablas.items():
             df_new = df.copy()
             df_new["FileDate"] = file_date
             buffer.setdefault(key_name, []).append(df_new)
@@ -293,12 +310,8 @@ def build_file_info(input_sources: dict[str, list[str]]) -> pd.DataFrame:
 
     for alias, files in input_sources.items():
         for file_path in files:
-            if os.path.exists(file_path):
-                fecha_crea_str = datetime.fromtimestamp(os.path.getctime(file_path)).strftime("%Y-%m-%d %H:%M:%S")
-                fecha_mod_str = datetime.fromtimestamp(os.path.getmtime(file_path)).strftime("%Y-%m-%d %H:%M:%S")
-            else:
-                fecha_crea_str = None   # sentinel: file not found
-                fecha_mod_str = None
+            fecha_crea_str = datetime.fromtimestamp(os.path.getctime(file_path)).strftime("%Y-%m-%d %H:%M:%S")
+            fecha_mod_str = datetime.fromtimestamp(os.path.getmtime(file_path)).strftime("%Y-%m-%d %H:%M:%S")
 
             records.append(
                 {

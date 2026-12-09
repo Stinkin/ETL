@@ -7,6 +7,7 @@ from unittest import mock
 import pandas as pd
 
 from src.load_to_parquet import clear_parquets, load_all_to_parquet
+from src.run_report import report
 
 
 def fake_to_parquet(self, path, **kwargs):
@@ -68,6 +69,12 @@ class TestLoadAll(_setup.InTempDir):
         datos = {"DimA": pd.DataFrame({"a": [1]}), "Mala": pd.DataFrame({"boom": [1]}), "FactB": pd.DataFrame({"a": [1]})}
         load_all_to_parquet(datos, str(out))
         self.assertEqual(sorted(p.name for p in out.iterdir()), ["DimA.parquet", "FactB.parquet"])
+
+    def test_el_reporte_cuenta_lo_cargado_y_lo_que_fallo(self):
+        datos = {"DimA": pd.DataFrame({"a": [1]}), "Mala": pd.DataFrame({"boom": [1]}), "FactB": pd.DataFrame({"a": [1]})}
+        load_all_to_parquet(datos, str(self.tmp / "processed"))
+        self.assertEqual(report.blocks["Load"]["ok"], ["DimA", "FactB"])
+        self.assertEqual(list(report.blocks["Load"]["failed"]), ["Mala"])
 
     def test_sin_tablas_no_falla(self):
         load_all_to_parquet({}, str(self.tmp / "processed"))
