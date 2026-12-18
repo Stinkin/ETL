@@ -823,6 +823,8 @@ def _build_fact_sd(clean_data: dict[str, pd.DataFrame], dimensions: dict[str, pd
     df_raw = clean_data.get("ServiceDesk", pd.DataFrame()).copy()
     df_map = clean_data.get("HomologacionSD", pd.DataFrame()).copy()
 
+    df_raw["Mesa de ayuda"] = df_raw["Mesa de ayuda (Raíz)"]
+
     # Estructura incorrecta = error
     faltan_raw = [c for c in COLS_RAW + [CLAVE] if c not in df_raw.columns]
     faltan_map = [c for c in (CLAVE, COL_MAP) if c not in df_map.columns]
@@ -847,7 +849,7 @@ def _build_fact_sd(clean_data: dict[str, pd.DataFrame], dimensions: dict[str, pd
     df_raw = df_raw[df_raw[COL_MAP] != EQUIPO_EXCLUIDO]
     logging.info(f"⚙️ [FactSD] {n_antes - len(df_raw)} registro(s) eliminados.")
 
-    df_raw["Fecha"] = df_raw["Fecha de Cierre/Rechazo"].dt.normalize()
+    df_raw["Fecha"] = _to_datetimeSD(df_raw["Fecha de Cierre/Rechazo"])
 
     df_fact = df_raw[COLS_RAW + [COL_MAP] + ["Fecha"]]
 

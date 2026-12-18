@@ -34,6 +34,7 @@ ALIAS_TABLAS = {
     "homologacion_recursos": "HomologacionRecurso",
     "homologacion_sd":"HomologacionSD",
     "servicedesk_worksheet": "ServiceDesk",
+    "servicedesk": "ServiceDesk",
     "archivoproyect":"bajadaproyectos",
     "bajadaasignacion":"RegistroPlanificacion", #Origen alternativo, por proceso del archivo mpp desde el pipeline
     "proyAcumu_hoja1":"AcumuladoProyectos"
@@ -248,8 +249,11 @@ def read_single_file(file_path: str, dataset_key: str) -> dict[str, pd.DataFrame
         return df
     try:
         if file_path.endswith(".csv"):
-            df[key_name] = pd.read_csv(file_path)
-
+            try:
+                df[key_name] = pd.read_csv(file_path, encoding="utf-8", sep=";")
+            except UnicodeDecodeError:
+                df[key_name] = pd.read_csv(file_path, encoding="cp1252", sep=";")
+            logging.info(f"   ↳ Archivo leido: '{file_path}' -> Clave en memoria: [{key_name}]")
         elif file_path.endswith((".xlsx", ".xls")):
             with warnings.catch_warnings():
                 warnings.filterwarnings("ignore", message="Data Validation extension is not supported")
@@ -261,7 +265,6 @@ def read_single_file(file_path: str, dataset_key: str) -> dict[str, pd.DataFrame
                 key_name = ALIAS_TABLAS.get(raw_key, raw_key)
                 df[key_name] = df_sheet
                 logging.info(f"   ↳ Solapa extraída: '{sheet_name}' -> Clave en memoria: [{key_name}] ({len(df_sheet)} filas)")              
-
         elif file_path.endswith(".parquet"):
             df[key_name] = pd.read_parquet(file_path)
             logging.info(f"   ↳ Archivo leido: '{file_path}' -> Clave en memoria: [{key_name}]")

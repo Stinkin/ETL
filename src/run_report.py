@@ -119,9 +119,9 @@ class RunReport:
             else:
                 lineas.append("   Se cortó para que se corrija; los parquet anteriores quedan intactos.")
         elif observaciones or hallazgos or self._counter.errors:
-            lineas.append("⚠️ Corrida completa con observaciones: revisar lo anterior.")
+            lineas.append("⚠️  Corrida completa con observaciones: revisar lo anterior.")
         else:
-            lineas.append("✅ Corrida completa, sin observaciones.")
+            lineas.append("✅  Corrida completa, sin observaciones.")
         lineas.append("=" * 63)
         logging.info("\n".join(lineas))
 
